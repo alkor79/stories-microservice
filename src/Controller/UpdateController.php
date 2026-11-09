@@ -45,12 +45,14 @@ final class UpdateController extends AbstractController
             return $errorManager->restError(452);
         }
 
-        $story = $storyRepository->findbyActivebyAdID($data['ad_id'], $data["user_id"]);
+        $story = $storyRepository->findbyActivebyAdID($data['ad_id'], $data["user_id"] ?? 0);
 
         if(empty($story)){
             return $errorManager->restError(452,["id" => $data['ad_id']]);
         }
         $previousState = $story->getStory();
+        $data['created_by_admin'] = $data['created_by_admin'] ?? 0;
+        $changed = false;
         if(isset($data['story_name']) && $data['story_name']){
             $story->setStoryName($data['story_name']);
             $changed = true;
@@ -102,11 +104,13 @@ final class UpdateController extends AbstractController
             return $errorManager->restError(459,["id" => $storyid]);
         }
         $previousState = $story->getStory();
-        if($data['story_name']){
+        $data['created_by_admin'] = $data['created_by_admin'] ?? 0;
+        $changed = false;
+        if(!empty($data['story_name'])){
             $story->setStoryName($data['story_name']);
             $changed = true;
         }
-        if($data['mini_image']){
+        if(!empty($data['mini_image'])){
             $story->setMiniImage($data['mini_image']);
             $changed = true;
         }
@@ -129,7 +133,7 @@ final class UpdateController extends AbstractController
             $redisService->addStorytoCityListJson($city,$storyData);
         }
 
-        $redisService->addStorytoProvinceListJson( $story->getStoryProvincia,$storyData);
+        $redisService->addStorytoProvinceListJson( $story->getStoryProvincia(),$storyData);
 
         return $errorManager->ok(message: " Changed details for story  " . $story->getId() );
     }
@@ -139,14 +143,14 @@ final class UpdateController extends AbstractController
     {
         $status = "changelocation";
         $data = json_decode($request->getContent(), true);
-        $data['created_by_admin'] = (isset($data['created_by_admin']))?$data['created_by_admin']:0;
         if(empty($data)){
              return $errorManager->restError(451);
         }
+        $data['created_by_admin'] = (isset($data['created_by_admin']))?$data['created_by_admin']:0;
         if(empty($data['ad_id']) || (empty($data['user_id']) && $data['created_by_admin']== 0) ){
             return $errorManager->restError(484);
         }
-        $user_id = ($data['created_by_admin'])?-1: $data["user_id"];
+        $user_id = ($data['created_by_admin'])? 0 : $data["user_id"]; // 0 = no owner filter (admin)
 
         $story = $storyRepository->findbyActivebyAdID($data['ad_id'],  $user_id);
         
@@ -157,23 +161,28 @@ final class UpdateController extends AbstractController
         $previousState = $story->getStory();
         
         $changedProvince = $changedCity = false;
-        
+
         $oldProvincia = $oldCity = false;
 
-        if($data['categoria'] != $story->getStoryCategory()){
-            $story->setStoryCategory($data['categoria']);
+        // Any field that is not sent keeps its current value.
+        $newCategory = $data['categoria'] ?? $story->getStoryCategory();
+        $newProvincia = $data['provincia'] ?? $story->getStoryProvincia();
+        $newCity = array_key_exists('city', $data) ? $data['city'] : $story->getStoryCity();
+
+        if($newCategory != $story->getStoryCategory()){
+            $story->setStoryCategory($newCategory);
             $changedProvince = true;
             $changedCity = true;
         }
-        if($data['provincia'] != $story->getStoryProvincia()){
+        if($newProvincia != $story->getStoryProvincia()){
             $oldProvincia = $story->getStoryProvincia();
-            $story->setStoryProvincia($data['provincia']);
+            $story->setStoryProvincia($newProvincia);
             $changedProvince = true;
         }
 
-        if($data['city'] != $story->getStoryCity()){
-            $story->setStoryCity($data['city']);
-            $oldCity = $story->getStoryCity();
+        if($newCity != $story->getStoryCity()){
+            $oldCity = $story->getStoryCity(); // the old city, read before it is replaced
+            $story->setStoryCity($newCity);
             $changedCity = true;
         }
 
@@ -505,20 +514,20 @@ final class UpdateController extends AbstractController
     public function suspendStory(Request $request, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
     {
          $data = json_decode($request->getContent(), true);
-       $data['created_by_admin'] = (isset($data['created_by_admin']))?$data['created_by_admin']:0;
         if(empty($data)){
              return $err->restError(451);
         }
+        $data['created_by_admin'] = (isset($data['created_by_admin']))?$data['created_by_admin']:0;
         if(empty($data['ad_id']) || (empty($data['user_id']) && $data['created_by_admin']== 0) ){
             return $err->restError(484);
         }
-        $user_id = ($data['created_by_admin'])?-1: $data["user_id"];
+        $user_id = ($data['created_by_admin'])? 0 : $data["user_id"]; // 0 = no owner filter (admin)
 
         $story = $entity->getRepository(StoryStories::class)->findbyActivebyAdID($data['ad_id'],  $user_id);
-        $before = $story->getStory();
         if(empty($story)){
             return $err->restError(459);
         }
+        $before = $story->getStory();
 
         if($story->getStoryStatus() != 1){
             return $err->restError(485, data: ["story_status"=> $story->getStoryStatus()]);
@@ -544,16 +553,19 @@ final class UpdateController extends AbstractController
     public function reactivateStory(Request $request, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
     {
          $data = json_decode($request->getContent(), true);
-       $data['created_by_admin'] = (isset($data['created_by_admin']))?$data['created_by_admin']:0;
         if(empty($data)){
              return $err->restError(451);
         }
+        $data['created_by_admin'] = (isset($data['created_by_admin']))?$data['created_by_admin']:0;
         if(empty($data['ad_id']) || (empty($data['user_id']) && $data['created_by_admin']== 0) ){
             return $err->restError(484);
         }
-        $user_id = ($data['created_by_admin'])?-1: $data["user_id"];
+        $user_id = ($data['created_by_admin'])? 0 : $data["user_id"]; // 0 = no owner filter (admin)
 
         $story = $entity->getRepository(StoryStories::class)->findbySuspendedbyAdID($data['ad_id'],  $user_id);
+        if(empty($story)){
+            return $err->restError(459);
+        }
         $before = $story->getStory();
         if($story->getStoryStatus() != 5){
             return $err->restError(485, data: ["story_status"=> $story->getStoryStatus()]);

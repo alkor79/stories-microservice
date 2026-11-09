@@ -53,7 +53,7 @@ final class ListController extends AbstractController
                 continue;
             }
 
-            if( intval($cat) > 0 && !isset($story['story_category']) &&  $story['story_category']!= intval($cat) ){
+            if( intval($cat) > 0 && intval($story['story_category'] ?? 0) !== intval($cat) ){
                 continue;
             }
 

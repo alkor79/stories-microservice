@@ -105,9 +105,13 @@ final class ManagementController extends AbstractController
         $province = (empty($data['provincia']))? "" : $data['provincia'];
         $user = (empty($data['user_id']))? 0 : $data['user_id'];
         $ad = (empty($data['ad_id']))? 0 : $data['ad_id'];
-        $expirationMin = (empty($data['expiration_min']))? $data['expiration_min']: "now";
-        $expirationMax = (empty($data['expiration_max']))? new Datetime($data['expiration_max']): null;
-        $stories = $entity->getRepository(StoryStories::class)->findActiveStories($city , $province ,$user , $ad, new DateTime($expirationMin),$expirationMax );
+        try {
+            $expirationMin = new DateTime(empty($data['expiration_min']) ? "now" : $data['expiration_min']);
+            $expirationMax = empty($data['expiration_max']) ? null : new DateTime($data['expiration_max']);
+        } catch (\Exception $e) {
+            return $err->restError(451);
+        }
+        $stories = $entity->getRepository(StoryStories::class)->findActiveStories($city , $province ,$user , $ad, $expirationMin, $expirationMax );
         
         $dumpData = [];
         

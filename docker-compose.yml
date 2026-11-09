@@ -14,7 +14,7 @@ services:
       - REDIS_DSN=${REDIS_DSN:-redis://redis-nl}
       - API_KEY=${API_KEY:-}
     ports:
-      - "8086:80"
+      - "8086:8086"
     
     networks:
       - shared_network

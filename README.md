@@ -3,7 +3,7 @@
 REST service that stores and serves **stories** (short image/video items attached to an ad). It is called only by the main system's backend, over a private VPN. It is never exposed to end users.
 
 - **Stack:** PHP 8.4, Symfony 7.4, Doctrine ORM (MySQL 8), Redis, Symfony Messenger (RabbitMQ).
-- **Port:** nginx listens on `8086` inside the container.
+- **Port:** nginx listens on `8086`; `docker-compose.yml` publishes it as `8086`.
 
 ## Contents
 
@@ -18,7 +18,6 @@ REST service that stores and serves **stories** (short image/video items attache
 8. [Error codes](#error-codes)
 9. [Redis](#redis)
 10. [Tests](#tests)
-11. [Known issues](#known-issues)
 
 ---
 
@@ -223,7 +222,7 @@ Same change, found by story id. Body: `story_name`, `mini_image`, `ip`, `created
 
 Moves a story between province, city or category lists. The ad is read from `ad_id` in the body; the `{adid}` path segment is not used.
 
-Body: `ad_id`, `user_id`, `ip`, `created_by_admin`, `categoria`, `provincia`, `city`. Errors: 451, 484, 459, 450.
+Body: `ad_id`, `ip`, and `user_id` (not needed when `created_by_admin` is sent). Optional: `categoria`, `provincia`, `city`; a field that is not sent keeps its current value. Send `"city": ""` to clear the city. The story leaves its old province and city lists and enters the new ones. Errors: 451, 484, 459, 450.
 
 #### `POST /update/{storyid}/additems`
 
@@ -261,7 +260,7 @@ When the given `phones` are used by a **different** ad's story, the story of `ad
 
 Suspend an active story (items become status 5) or reactivate a suspended one.
 
-Body: `ad_id`, `ip`, and `user_id` (or `created_by_admin`). Errors: 451, 484, 459, 485 (wrong current status).
+Body: `ad_id`, `ip`, and `user_id` (not needed when `created_by_admin` is sent). Errors: 451, 484, 459 (no matching story), 485 (wrong current status).
 
 #### `POST /update/{storyid}/reactivate/{itemid}`
 
@@ -279,7 +278,9 @@ Body: `ip`, `created_by_admin`. `data`: stories that have pending items, each li
 
 #### `POST /management/active`
 
-Body: `ip`, `created_by_admin`, and optional filters `city`, `provincia`, `user_id`, `ad_id`, `expiration_min`, `expiration_max`. `data`: the matching stories with their items. See [Known issues](#known-issues) about the date filters.
+Body: `ip`, `created_by_admin`, and optional filters `city`, `provincia`, `user_id`, `ad_id`, `expiration_min`, `expiration_max`. `data`: the matching stories with their items.
+
+`expiration_min` and `expiration_max` are dates (for example `2025-05-30T09:25:37+00:00`) and filter on the **item** expiry. Without them, stories with an active, not yet expired item are returned. An invalid date returns 451.
 
 #### `POST /management/{storyid}/getstory`
 
@@ -401,15 +402,3 @@ The tests need MySQL and Redis, and the PHP extensions `pdo_mysql` and `redis`.
 - Database: the test environment appends `_test`, so the database is `<name>_test` (for example `stories_test`). Create it with a MySQL account that may create databases, grant the application user access to it, then run `php bin/console doctrine:schema:create --env=test`.
 - Redis: `.env.test` uses database `15` of `redis-nl`. **The tests run `FLUSHDB`**, so never point `REDIS_DSN` at a Redis with data you need. Override it in `.env.test.local`.
 - The database is not rolled back between runs, so tests create unique data.
-
----
-
-## Known issues
-
-These behaviours are in the current code and affect callers. Remove an entry when it is fixed.
-
-- **`/management/active` ignores `expiration_min` and `expiration_max`.** Both conditions are inverted, so the filter is always "not expired yet, no upper limit".
-- **`/update/{adid}/changelocation`, `/update/suspend` and `/update/reactivate` do not work with `created_by_admin` alone.** The owner filter then looks for user `-1` and finds nothing: `changelocation` returns 459, `suspend` and `reactivate` fail with 500. Send the story owner's `user_id` as well.
-- **`/update/{storyid}/details` does not refresh the province list.** It calls `getStoryProvincia` without parentheses.
-- **The `cat` filter in the lists does nothing.** Every story is returned whatever the category.
-- **`docker-compose.yml` publishes `8086:80`**, but nginx listens on `8086` in the container. Containers on `app_shared_network` reach it on port 8086; the published port does not.
