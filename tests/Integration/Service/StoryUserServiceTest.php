@@ -47,11 +47,13 @@ final class StoryUserServiceTest extends KernelTestCase
 
     public function testUpdatePathUpdatesItemLinkAndRecordsHistory(): void
     {
+        // Unique links: the test database is not rolled back between runs.
+        $old = '/old/'.uniqid('', true).'.jpg';
         $story = $this->persistStory();
-        $item = $this->persistActiveItem($story, '/old/path.jpg');
+        $item = $this->persistActiveItem($story, $old);
         $this->em->flush();
 
-        $result = $this->service->updatePath('/old/path.jpg', '/new/path.jpg');
+        $result = $this->service->updatePath($old, '/new/path.jpg');
 
         self::assertTrue($result);
 
@@ -75,10 +77,11 @@ final class StoryUserServiceTest extends KernelTestCase
     public function testUpdatePathRefreshesRedisProvinceListForActiveUnexpiredItems(): void
     {
         $story = $this->persistStory(provincia: 42);
-        $this->persistActiveItem($story, '/old2/path.jpg');
+        $old = '/old2/'.uniqid('', true).'.jpg';
+        $this->persistActiveItem($story, $old);
         $this->em->flush();
 
-        $this->service->updatePath('/old2/path.jpg', '/new2/path.jpg');
+        $this->service->updatePath($old, '/new2/path.jpg');
 
         $list = $this->redisService->getProvinceStoryList(42);
         self::assertNotNull($list);

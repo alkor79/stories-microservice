@@ -31,13 +31,20 @@ final class CreateControllerTest extends WebTestCase
             'story_provincia' => 1,
             'story_category' => 1,
             'ip' => '127.0.0.1',
-            'phones' => ['600111222'],
+            'phones' => [$this->randomPhone()],
         ], $overrides);
+    }
+
+    // The test database is not rolled back between runs, so phones must be unique
+    // or /create rejects them as already used (480).
+    private function randomPhone(): string
+    {
+        return (string) random_int(600000000, 699999999);
     }
 
     public function testCreateWithPendingItemLeavesStoryPending(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('POST', '/create', content: json_encode($this->basePayload([
             'items' => [
@@ -53,7 +60,7 @@ final class CreateControllerTest extends WebTestCase
 
     public function testCreateWithActiveItemAutoApprovesAndUpdatesRedis(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('POST', '/create', content: json_encode($this->basePayload([
             'story_provincia' => 77,
@@ -74,7 +81,7 @@ final class CreateControllerTest extends WebTestCase
 
     public function testCreateReturnsErrorForEmptyBody(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('POST', '/create', content: '');
 
@@ -85,7 +92,7 @@ final class CreateControllerTest extends WebTestCase
 
     public function testCreateReturnsErrorForMissingAdId(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $payload = $this->basePayload();
         unset($payload['ad_id']);
@@ -99,7 +106,7 @@ final class CreateControllerTest extends WebTestCase
 
     public function testCreateReturnsErrorForMissingStoryProvincia(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $payload = $this->basePayload();
         unset($payload['story_provincia']);
@@ -113,7 +120,7 @@ final class CreateControllerTest extends WebTestCase
 
     public function testCreateReturnsErrorForMissingPhones(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $payload = $this->basePayload();
         unset($payload['phones']);
@@ -127,14 +134,15 @@ final class CreateControllerTest extends WebTestCase
 
     public function testCreateReturnsErrorForAlreadyUsedPhoneNumber(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $existing = $this->createStory(['story_status' => 1]);
-        $this->createPhone($existing, '600999888');
+        $used = $this->randomPhone();
+        $this->createPhone($existing, $used);
         $this->flush();
 
         $client->request('POST', '/create', content: json_encode($this->basePayload([
-            'phones' => ['600999888'],
+            'phones' => [$used],
         ])));
 
         self::assertResponseIsSuccessful();
@@ -144,7 +152,7 @@ final class CreateControllerTest extends WebTestCase
 
     public function testCreateReturnsErrorWhenMediaExtensionDoesNotMatchItemType(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('POST', '/create', content: json_encode($this->basePayload([
             'items' => [

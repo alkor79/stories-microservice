@@ -26,7 +26,7 @@ final class ListController extends AbstractController
             $province = "all";
         }
         $stories = $redis->getProvinceStoryList($province);
-        dd($stories);
+        //dd($stories);
         return $this->getList($stories, $cat, $ip, 0, $province, $redis, $err, $entity, $datehelp);
     }
 

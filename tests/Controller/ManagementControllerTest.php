@@ -8,8 +8,8 @@ final class ManagementControllerTest extends WebTestCase
 {
     public function testIndex(): void
     {
-        $client = static::createClient();
-        $client->request('GET', '/management');
+        $client = static::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
+        $client->request('GET', '/management/');
 
         self::assertResponseIsSuccessful();
     }

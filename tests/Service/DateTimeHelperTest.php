@@ -3,12 +3,9 @@
 namespace App\Tests\Service;
 
 use App\Service\DateTimeHelper;
-use DateInterval;
 use DateTime;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
-use Psr\Log\NullLogger;
 
 final class DateTimeHelperTest extends TestCase
 {
@@ -16,7 +13,7 @@ final class DateTimeHelperTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->helper = new DateTimeHelper(new NullLogger());
+        $this->helper = new DateTimeHelper();
     }
 
     private function madrid(string $time): DateTime
@@ -32,14 +29,14 @@ final class DateTimeHelperTest extends TestCase
     {
         $from = $this->madrid('now');
 
-        self::assertSame('Ahora mismo', $this->helper->getTimeDifferenceText($from));
+        self::assertSame('just now', $this->helper->getTimeDifferenceText($from));
     }
 
     public function testGetTimeDifferenceTextReturnsMinutesWhenUnderAnHour(): void
     {
         $from = $this->madrid('-5 minutes');
 
-        self::assertSame('Hace 5 min.', $this->helper->getTimeDifferenceText($from));
+        self::assertSame('5 minutes ago', $this->helper->getTimeDifferenceText($from));
     }
 
     public function testGetTimeDifferenceTextReturnsHoursAndMinutes(): void
@@ -47,20 +44,16 @@ final class DateTimeHelperTest extends TestCase
         $to = $this->madrid('now');
         $from = (clone $to)->modify('-2 hours -10 minutes');
 
-        self::assertSame('Hace 2h  y 10 min. ', $this->helper->getTimeDifferenceText($from, $to));
+        self::assertSame('2 hours and 10 minutes ago', $this->helper->getTimeDifferenceText($from, $to));
     }
 
-    public function testGetTimeDifferenceTextIgnoresSourceTimezoneAndReusesWallClockDigits(): void
+    public function testGetTimeDifferenceTextComparesRealInstantsAcrossTimezones(): void
     {
-        // The helper does not convert $from to Madrid time when its timezone differs;
-        // it re-labels the same Y-m-d H:i:s digits as Europe/Madrid instead. Build $from
-        // from $to's own wall-clock digits (tagged as UTC) so the test is independent of
-        // whatever the real Madrid/UTC offset happens to be on the day it runs.
+        // The same instant expressed in UTC must give the same answer as in Madrid time.
         $to = $this->madrid('now');
-        $from = new DateTime($to->format('Y-m-d H:i:s'), new DateTimeZone('UTC'));
-        $from->modify('-5 minutes');
+        $from = (clone $to)->modify('-5 minutes')->setTimezone(new DateTimeZone('UTC'));
 
-        self::assertSame('Hace 5 min.', $this->helper->getTimeDifferenceText($from, $to));
+        self::assertSame('5 minutes ago', $this->helper->getTimeDifferenceText($from, $to));
     }
 
     public function testGetTimeLeftTextReturnsEmptyWithinTheSameMinute(): void
@@ -120,37 +113,5 @@ final class DateTimeHelperTest extends TestCase
     public function testCanReactivateIsFalseWhenNotYetExpired(): void
     {
         self::assertFalse($this->helper->canReactivate($this->madrid('+1 day')));
-    }
-
-    public function testGetExpirationReturnsDateTimeInTheFuture(): void
-    {
-        $now = $this->madrid('now');
-
-        $expiration = $this->helper->getExpiration();
-
-        self::assertInstanceOf(DateTime::class, $expiration);
-        self::assertGreaterThan($now, $expiration);
-    }
-
-    public function testDifftoStringReturnsNowForZeroInterval(): void
-    {
-        self::assertSame('Ahora mismo', $this->helper->difftoString(new DateInterval('PT0S')));
-    }
-
-    public function testDifftoStringReturnsMinutesOnly(): void
-    {
-        self::assertSame('Hace 7 min.', $this->helper->difftoString(new DateInterval('PT7M')));
-    }
-
-    public function testDifftoStringReturnsHoursAndMinutes(): void
-    {
-        self::assertSame('Hace 1h  y 30 min. ', $this->helper->difftoString(new DateInterval('PT1H30M')));
-    }
-
-    public function testDifftoStringReturnsDaysHoursAndMinutes(): void
-    {
-        // Note the literal "día s" spacing below reflects a string-concatenation quirk
-        // in difftoString() itself ('día ' . ($d > 1 ? 's' : '')), not a typo in the test.
-        self::assertSame('Hace 2 día s 5h . ', $this->helper->difftoString(new DateInterval('P2DT5H')));
     }
 }

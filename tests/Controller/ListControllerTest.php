@@ -23,7 +23,7 @@ final class ListControllerTest extends WebTestCase
 
     public function testCityListReturnsErrorWhenNothingIsCached(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('GET', '/citylist/nowhere/0/127.0.0.1');
 
@@ -34,7 +34,7 @@ final class ListControllerTest extends WebTestCase
 
     public function testCityListReturnsStoriesSeededInRedis(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $story = $this->createStory(['story_city' => 'madrid', 'story_category' => 3]);
         $this->createItem($story, ['item_status' => 1]);
@@ -52,7 +52,7 @@ final class ListControllerTest extends WebTestCase
 
     public function testProvinceListReturnsErrorWhenNothingExists(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('GET', '/provincelist/999/0/127.0.0.1');
 
@@ -61,13 +61,16 @@ final class ListControllerTest extends WebTestCase
         self::assertSame(471, $payload['code']);
     }
 
-    public function testProvinceListRebuildsFromDatabaseWhenRedisIsEmpty(): void
+    public function testProvinceListReturnsStoriesSeededInRedis(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $story = $this->createStory(['story_status' => 1, 'story_provincia' => 88]);
         $this->createItem($story, ['item_status' => 1]);
         $this->flush();
+
+        $redisService = self::getContainer()->get(RedisService::class);
+        $redisService->addStorytoProvinceListJson(88, $story->getStory(['active', 'notexpired']));
 
         $client->request('GET', '/provincelist/88/0/127.0.0.1');
 

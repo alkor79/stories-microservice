@@ -17,8 +17,9 @@ class StoryUserService{
         error_log('StoryUserService::changePath executed');    
         $this->log->info('Changing path', ['old' => $old, 'new' => $new]);
             
+        $items = [];
         if($old){
-            $items = $this->entity->getRepository(StoryItems::class)->findItemBy('item_link',$old);
+            $items = $this->entity->getRepository(StoryItems::class)->findBy(['item_link' => $old]);
         }
         if($items){
             $outputs=[];

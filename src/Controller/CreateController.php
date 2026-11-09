@@ -31,13 +31,13 @@ final class CreateController extends AbstractController
 
         $story = new StoryStories();
         
-        if(empty(intval($data["ad_id"]))){
+        if(empty(intval($data["ad_id"] ?? 0))){
             return $errorManager->restError(452);
         }else{
             $story->setAdId($data['ad_id']);
         }
 
-        if(empty(intval($data["user_id"]))){
+        if(empty(intval($data["user_id"] ?? 0))){
             return $errorManager->restError(453);
         }else{
             $story->setUserId($data['user_id']);
@@ -67,12 +67,12 @@ final class CreateController extends AbstractController
         }
         
         if(empty($data["story_provincia"])){
-            $errorManager->restError(461);
+            return $errorManager->restError(461);
         }else{
             $story->setStoryProvincia($data['story_provincia']);
         }
         if(empty($data["story_category"])){
-            $errorManager->restError(477);
+            return $errorManager->restError(477);
         }else{
             $story->setStoryCategory($data['story_category']);
         }

@@ -71,7 +71,12 @@ final class ErrorManagerTest extends TestCase
             )
             ->willReturn('{"code":200,"Message":"Success","data":{"id":1}}');
 
-        $manager = new ErrorManager($serializer);
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('has')->with('serializer')->willReturn(true);
+        $container->method('get')->with('serializer')->willReturn($serializer);
+
+        $manager = new ErrorManager();
+        $manager->setContainer($container);
 
         $response = $manager->ok('Success', ['id' => 1]);
 

@@ -9,7 +9,7 @@ final class MessageControllerTest extends WebTestCase
 {
     public function testSendAsyncDispatchesTheGivenMessage(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('POST', '/api/send-async', content: json_encode(['message' => 'hello world']));
 
@@ -26,7 +26,7 @@ final class MessageControllerTest extends WebTestCase
 
     public function testSendAsyncFallsBackToDefaultMessageWhenMissing(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
 
         $client->request('POST', '/api/send-async', content: json_encode([]));
 
