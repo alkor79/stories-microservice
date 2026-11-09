@@ -106,6 +106,61 @@ index c5612b0..0000000
 -    ports:
 -      - "5432"
 -###< doctrine/doctrine-bundle ###
+diff --git a/compose.override.yaml.nope b/compose.override.yaml.nope
+deleted file mode 100644
+index 8dc54de..0000000
+--- a/compose.override.yaml.nope
++++ /dev/null
+@@ -1,18 +0,0 @@
+-
+-services:
+-###> doctrine/doctrine-bundle ###
+-  database:
+-    ports:
+-      - "5432"
+-###< doctrine/doctrine-bundle ###
+-
+-###> symfony/mailer ###
+-  mailer:
+-    image: axllent/mailpit
+-    ports:
+-      - "1025"
+-      - "8025"
+-    environment:
+-      MP_SMTP_AUTH_ACCEPT_ANY: 1
+-      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+-###< symfony/mailer ###
+diff --git a/compose.yaml.test b/compose.yaml.test
+deleted file mode 100644
+index 89c74d1..0000000
+--- a/compose.yaml.test
++++ /dev/null
+@@ -1,25 +0,0 @@
+-
+-services:
+-###> doctrine/doctrine-bundle ###
+-  database:
+-    image: postgres:${POSTGRES_VERSION:-16}-alpine
+-    environment:
+-      POSTGRES_DB: ${POSTGRES_DB:-app}
+-      # You should definitely change the password in production
+-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-!ChangeMe!}
+-      POSTGRES_USER: ${POSTGRES_USER:-app}
+-    healthcheck:
+-      test: ["CMD", "pg_isready", "-d", "${POSTGRES_DB:-app}", "-U", "${POSTGRES_USER:-app}"]
+-      timeout: 5s
+-      retries: 5
+-      start_period: 60s
+-    volumes:
+-      - database_data:/var/lib/postgresql/data:rw
+-      # You may use a bind-mounted host directory instead, so that it is harder to accidentally remove the volume and lose all your data!
+-      # - ./docker/db/data:/var/lib/postgresql/data:rw
+-###< doctrine/doctrine-bundle ###
+-
+-volumes:
+-###> doctrine/doctrine-bundle ###
+-  database_data:
+-###< doctrine/doctrine-bundle ###
 diff --git a/composer.json b/composer.json
 index 36ee882..c110981 100644
 --- a/composer.json
@@ -5264,6 +5319,54 @@ index ee392e1..41e1841 100644
          return $this->getList($stories, $cat, $ip, 0, $province, $redis, $err, $entity, $datehelp);
      }
  
+diff --git a/src/EventSubscriber/ApiKeySubscriber.php b/src/EventSubscriber/ApiKeySubscriber.php
+new file mode 100644
+index 0000000..554c5f9
+--- /dev/null
++++ b/src/EventSubscriber/ApiKeySubscriber.php
+@@ -0,0 +1,42 @@
++<?php
++
++namespace App\EventSubscriber;
++
++use Symfony\Component\DependencyInjection\Attribute\Autowire;
++use Symfony\Component\EventDispatcher\EventSubscriberInterface;
++use Symfony\Component\HttpFoundation\JsonResponse;
++use Symfony\Component\HttpKernel\Event\RequestEvent;
++use Symfony\Component\HttpKernel\KernelEvents;
++
++/**
++ * Requires the shared API key sent by the backend on every request.
++ * An unset or empty API_KEY never matches, so a missing configuration denies all requests.
++ */
++final class ApiKeySubscriber implements EventSubscriberInterface
++{
++    public const HEADER = 'X-Api-Key';
++
++    public function __construct(
++        #[Autowire('%env(default::API_KEY)%')] private ?string $apiKey,
++    ) {
++    }
++
++    public static function getSubscribedEvents(): array
++    {
++        // Runs before RouterListener (priority 32), so unknown paths are refused too.
++        return [KernelEvents::REQUEST => ['onKernelRequest', 64]];
++    }
++
++    public function onKernelRequest(RequestEvent $event): void
++    {
++        if (!$event->isMainRequest()) {
++            return;
++        }
++
++        $given = (string) $event->getRequest()->headers->get(self::HEADER, '');
++
++        if (null === $this->apiKey || '' === $this->apiKey || !hash_equals($this->apiKey, $given)) {
++            $event->setResponse(new JsonResponse(['code' => 401, 'error' => 'Unauthorized', 'data' => []], 401));
++        }
++    }
++}
 diff --git a/src/EventSubscriber/InternalTokenSubscriber.php b/src/EventSubscriber/InternalTokenSubscriber.php
 deleted file mode 100644
 index 21b8731..0000000
@@ -5938,6 +6041,66 @@ index 4b0fb55..caa79b3 100644
 +        self::assertSame(470, $payload['code']);
      }
  }
+diff --git a/tests/EventSubscriber/ApiKeySubscriberTest.php b/tests/EventSubscriber/ApiKeySubscriberTest.php
+new file mode 100644
+index 0000000..33f9ca4
+--- /dev/null
++++ b/tests/EventSubscriber/ApiKeySubscriberTest.php
+@@ -0,0 +1,54 @@
++<?php
++
++namespace App\Tests\EventSubscriber;
++
++use App\EventSubscriber\ApiKeySubscriber;
++use PHPUnit\Framework\TestCase;
++use Symfony\Component\HttpFoundation\Request;
++use Symfony\Component\HttpKernel\Event\RequestEvent;
++use Symfony\Component\HttpKernel\HttpKernelInterface;
++
++final class ApiKeySubscriberTest extends TestCase
++{
++    private function handle(?string $configuredKey, ?string $sentKey, int $type = HttpKernelInterface::MAIN_REQUEST): RequestEvent
++    {
++        $request = Request::create('/create', 'POST');
++        if (null !== $sentKey) {
++            $request->headers->set(ApiKeySubscriber::HEADER, $sentKey);
++        }
++
++        $event = new RequestEvent($this->createMock(HttpKernelInterface::class), $request, $type);
++        (new ApiKeySubscriber($configuredKey))->onKernelRequest($event);
++
++        return $event;
++    }
++
++    public function testCorrectKeyIsAllowed(): void
++    {
++        self::assertFalse($this->handle('secret', 'secret')->hasResponse());
++    }
++
++    /** @dataProvider refusedCombinations */
++    public function testRefusedWithUnauthorized(?string $configuredKey, ?string $sentKey): void
++    {
++        $event = $this->handle($configuredKey, $sentKey);
++
++        self::assertTrue($event->hasResponse());
++        self::assertSame(401, $event->getResponse()->getStatusCode());
++    }
++
++    /** @return iterable<string, array{?string, ?string}> */
++    public static function refusedCombinations(): iterable
++    {
++        yield 'missing header' => ['secret', null];
++        yield 'wrong key' => ['secret', 'other'];
++        yield 'key not configured' => [null, 'secret'];
++        yield 'empty key configured, no header' => ['', null];
++        yield 'empty key configured, empty header' => ['', ''];
++    }
++
++    public function testSubRequestsAreNotChecked(): void
++    {
++        self::assertFalse($this->handle('secret', null, HttpKernelInterface::SUB_REQUEST)->hasResponse());
++    }
++}
 diff --git a/tests/Integration/Service/StoryUserServiceTest.php b/tests/Integration/Service/StoryUserServiceTest.php
 index ffa99a6..bb8d238 100644
 --- a/tests/Integration/Service/StoryUserServiceTest.php
@@ -6104,111 +6267,3 @@ index 6820710..7ac79b8 100644
 +API_KEY=
 +REDIS_DSN=redis://redis-nl
 +
-diff --git a/src/EventSubscriber/ApiKeySubscriber.php b/src/EventSubscriber/ApiKeySubscriber.php
-new file mode 100644
-index 0000000..554c5f9
---- /dev/null
-+++ b/src/EventSubscriber/ApiKeySubscriber.php
-@@ -0,0 +1,42 @@
-+<?php
-+
-+namespace App\EventSubscriber;
-+
-+use Symfony\Component\DependencyInjection\Attribute\Autowire;
-+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-+use Symfony\Component\HttpFoundation\JsonResponse;
-+use Symfony\Component\HttpKernel\Event\RequestEvent;
-+use Symfony\Component\HttpKernel\KernelEvents;
-+
-+/**
-+ * Requires the shared API key sent by the backend on every request.
-+ * An unset or empty API_KEY never matches, so a missing configuration denies all requests.
-+ */
-+final class ApiKeySubscriber implements EventSubscriberInterface
-+{
-+    public const HEADER = 'X-Api-Key';
-+
-+    public function __construct(
-+        #[Autowire('%env(default::API_KEY)%')] private ?string $apiKey,
-+    ) {
-+    }
-+
-+    public static function getSubscribedEvents(): array
-+    {
-+        // Runs before RouterListener (priority 32), so unknown paths are refused too.
-+        return [KernelEvents::REQUEST => ['onKernelRequest', 64]];
-+    }
-+
-+    public function onKernelRequest(RequestEvent $event): void
-+    {
-+        if (!$event->isMainRequest()) {
-+            return;
-+        }
-+
-+        $given = (string) $event->getRequest()->headers->get(self::HEADER, '');
-+
-+        if (null === $this->apiKey || '' === $this->apiKey || !hash_equals($this->apiKey, $given)) {
-+            $event->setResponse(new JsonResponse(['code' => 401, 'error' => 'Unauthorized', 'data' => []], 401));
-+        }
-+    }
-+}
-diff --git a/tests/EventSubscriber/ApiKeySubscriberTest.php b/tests/EventSubscriber/ApiKeySubscriberTest.php
-new file mode 100644
-index 0000000..33f9ca4
---- /dev/null
-+++ b/tests/EventSubscriber/ApiKeySubscriberTest.php
-@@ -0,0 +1,54 @@
-+<?php
-+
-+namespace App\Tests\EventSubscriber;
-+
-+use App\EventSubscriber\ApiKeySubscriber;
-+use PHPUnit\Framework\TestCase;
-+use Symfony\Component\HttpFoundation\Request;
-+use Symfony\Component\HttpKernel\Event\RequestEvent;
-+use Symfony\Component\HttpKernel\HttpKernelInterface;
-+
-+final class ApiKeySubscriberTest extends TestCase
-+{
-+    private function handle(?string $configuredKey, ?string $sentKey, int $type = HttpKernelInterface::MAIN_REQUEST): RequestEvent
-+    {
-+        $request = Request::create('/create', 'POST');
-+        if (null !== $sentKey) {
-+            $request->headers->set(ApiKeySubscriber::HEADER, $sentKey);
-+        }
-+
-+        $event = new RequestEvent($this->createMock(HttpKernelInterface::class), $request, $type);
-+        (new ApiKeySubscriber($configuredKey))->onKernelRequest($event);
-+
-+        return $event;
-+    }
-+
-+    public function testCorrectKeyIsAllowed(): void
-+    {
-+        self::assertFalse($this->handle('secret', 'secret')->hasResponse());
-+    }
-+
-+    /** @dataProvider refusedCombinations */
-+    public function testRefusedWithUnauthorized(?string $configuredKey, ?string $sentKey): void
-+    {
-+        $event = $this->handle($configuredKey, $sentKey);
-+
-+        self::assertTrue($event->hasResponse());
-+        self::assertSame(401, $event->getResponse()->getStatusCode());
-+    }
-+
-+    /** @return iterable<string, array{?string, ?string}> */
-+    public static function refusedCombinations(): iterable
-+    {
-+        yield 'missing header' => ['secret', null];
-+        yield 'wrong key' => ['secret', 'other'];
-+        yield 'key not configured' => [null, 'secret'];
-+        yield 'empty key configured, no header' => ['', null];
-+        yield 'empty key configured, empty header' => ['', ''];
-+    }
-+
-+    public function testSubRequestsAreNotChecked(): void
-+    {
-+        self::assertFalse($this->handle('secret', null, HttpKernelInterface::SUB_REQUEST)->hasResponse());
-+    }
-+}
