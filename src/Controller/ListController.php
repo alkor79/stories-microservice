@@ -76,9 +76,6 @@ final class ListController extends AbstractController
                 $prepitem['item_link'] = $item['item_link'];
                 $prepitem['item_code'] = $item['item_code'];
                 $prepitem['item_type'] = $item['item_type'];
-                if($item["id"] == 66 ){
-                    $prepitem['item_type'] = 2;
-                }
                 $prepitem['viewed']    = (!empty($views[$redis->getPrefix("item"). $item['id']]))? "yes" : "no";
                 $prepitem['liked']     = (!empty($likes[$redis->getPrefix("item"). $item['id']]))? "yes" : "no";
                 $prepitem['likes']     =  (isset($storyLikes[$redis->getPrefix("item"). $item['id']]))?intval($storyLikes[$redis->getPrefix("item"). $item['id']]): 0;

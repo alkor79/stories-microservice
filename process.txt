@@ -10,7 +10,7 @@ story_history
 	fields: history_id, story_id, story_action(creation, approved(activated), denied, reactivated, removed ), history_date, admin_id, ip 
 	
 ENDPOINTS 
-we are going to create some restfull enpoints that we are requesting from the cakephp (it will not be exposed to the outside)
+we are going to create some restfull enpoints that we are requesting from the main system (it will not be exposed to the outside)
  
 	/list/{city} [GET]
 		return  a json with the list of stories that are active in that city ordered by the expiration_date (LIFO)
