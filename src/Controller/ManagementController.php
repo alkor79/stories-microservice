@@ -122,7 +122,7 @@ final class ManagementController extends AbstractController
     }
 
     #[Route('/management/{storyid}/getstory',name:'get_Story',methods:['POST'])]
-    public function managementGetStory(Request $request, $storyid, EntityManagerInterface $entity, ErrorManager $err):JsonResponse
+    public function managementGetStory(Request $request, string $storyid, EntityManagerInterface $entity, ErrorManager $err):JsonResponse
     {
         $data = json_decode($request->getContent(),true);
         if( empty($data['ip'])){
@@ -148,7 +148,7 @@ final class ManagementController extends AbstractController
     }
 
     #[Route('/management/{storyid}/approve', name: 'app_update_status', methods:['POST'])]
-    public function approve( Request $request, $storyid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemRepos, ErrorManager $errorManager, RedisService $redisService): JsonResponse
+    public function approve( Request $request, string $storyid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemRepos, ErrorManager $errorManager, RedisService $redisService): JsonResponse
     {
         $data = json_decode($request->getContent(), true);
         if(empty($data)){
@@ -214,7 +214,7 @@ final class ManagementController extends AbstractController
     }
     
     #[Route('/management/{storyid}/disable',name:"app_update_disable", methods:['POST'])]
-    public function disable(Request $request, $storyid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemsRepo, ErrorManager $errorManager, RedisService $redisService):JsonResponse{
+    public function disable(Request $request, string $storyid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemsRepo, ErrorManager $errorManager, RedisService $redisService):JsonResponse{
         
         $data = json_decode($request->getContent(), true);
         if(empty($storyid)){

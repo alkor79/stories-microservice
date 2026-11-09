@@ -87,7 +87,7 @@ final class UpdateController extends AbstractController
     
 
     #[Route('/update/{storyid}/details', name: 'app_update_status_details', methods:['POST'])]
-    public function details( Request $request, $storyid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemRepos, ErrorManager $errorManager, RedisService $redisService): JsonResponse
+    public function details( Request $request, string $storyid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemRepos, ErrorManager $errorManager, RedisService $redisService): JsonResponse
     {
         $status = "ChangeDetails";
         $data = json_decode($request->getContent(), true);
@@ -139,7 +139,7 @@ final class UpdateController extends AbstractController
     }
     
     #[Route('/update/{adid}/changelocation', name:'app_change_location', methods:['POST'])]
-    public function changeProvinceCity(Request $request, $adid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemsRepo, ErrorManager $errorManager, RedisService $redisService):JsonResponse
+    public function changeProvinceCity(Request $request, string $adid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemsRepo, ErrorManager $errorManager, RedisService $redisService):JsonResponse
     {
         $status = "changelocation";
         $data = json_decode($request->getContent(), true);
@@ -217,7 +217,7 @@ final class UpdateController extends AbstractController
 
     
     #[Route('/update/{storyid}/additems',name:'app_add_items',methods:['POST'])]
-    public function addItems(Request $request, $storyid, EntityManagerInterface $entity, ErrorManager $err, DateTimeHelper $dtHelp, RedisService  $redisService):JsonResponse
+    public function addItems(Request $request, string $storyid, EntityManagerInterface $entity, ErrorManager $err, DateTimeHelper $dtHelp, RedisService  $redisService):JsonResponse
     {
          if(empty($storyid)){
             return $err->restError(459);
@@ -296,7 +296,7 @@ final class UpdateController extends AbstractController
     }
     
     #[Route('/update/{userid}/getphones', name:'app_get_phone_for_user',methods:['GET'])]
-    public function getUserPhones($userid, EntityManagerInterface $ent, ErrorManager $err, DateTimeHelper $dh):JsonResponse
+    public function getUserPhones(string $userid, EntityManagerInterface $ent, ErrorManager $err, DateTimeHelper $dh):JsonResponse
     {
         $sql = "
             SELECT 
@@ -317,7 +317,7 @@ final class UpdateController extends AbstractController
     }
 
     #[Route('/update/{userid}/getstories', name:'app_get_stories_for_user',methods:['GET'])]
-    public function getUserStories($userid, EntityManagerInterface $ent, ErrorManager $err, DateTimeHelper $dh):JsonResponse
+    public function getUserStories(string $userid, EntityManagerInterface $ent, ErrorManager $err, DateTimeHelper $dh):JsonResponse
     {
        $stories = $ent->getRepository(StoryStories::class)->getUserStories($userid);
        
@@ -423,7 +423,7 @@ final class UpdateController extends AbstractController
     }
 
     #[Route('/update/{storyid}/delete/{itemid}', name:'app_delete_item', methods:['POST'])]
-    public function delete(Request $request, $storyid, $itemid, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
+    public function delete(Request $request, string $storyid, string $itemid, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
     {
          $data = json_decode($request->getContent(), true);
         if(empty($storyid)){
@@ -590,7 +590,7 @@ final class UpdateController extends AbstractController
 
 
     #[Route('/update/{storyid}/reactivate/{itemid}', name:'app_reactivate', methods:['POST'])]
-    public function reactivate(Request $request, $storyid, $itemid, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
+    public function reactivate(Request $request, string $storyid, string $itemid, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
     {
          $data = json_decode($request->getContent(), true);
         if(empty($storyid)){

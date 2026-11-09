@@ -14,13 +14,13 @@ use Symfony\Component\Routing\Attribute\Route;
 final class ListController extends AbstractController
 {
     #[Route('/citylist/{city}/{cat}/{ip}', name: 'app_list_city', methods:['GET'])]
-    public function citylist($city, $cat, $ip , RedisService $redis, ErrorManager $err, EntityManagerInterface $entity, DateTimeHelper $datehelp ): JsonResponse
+    public function citylist(string $city, string $cat, string $ip , RedisService $redis, ErrorManager $err, EntityManagerInterface $entity, DateTimeHelper $datehelp ): JsonResponse
     {   
         $stories = $redis->getCityStoryList($city);
         return $this->getList($stories, $cat, $ip,$city, 0, $redis, $err, $entity, $datehelp);
     }
     #[Route('/provincelist/{province}/{cat}/{ip}', name: 'app_list_province', methods:['GET'])]
-    public function provincelist($province, $cat, $ip , RedisService $redis, ErrorManager $err, EntityManagerInterface $entity, DateTimeHelper $datehelp ): JsonResponse
+    public function provincelist(string $province, string $cat, string $ip , RedisService $redis, ErrorManager $err, EntityManagerInterface $entity, DateTimeHelper $datehelp ): JsonResponse
     {   
         if($province == 0){
             $province = "all";
@@ -30,7 +30,7 @@ final class ListController extends AbstractController
         return $this->getList($stories, $cat, $ip, 0, $province, $redis, $err, $entity, $datehelp);
     }
 
-    private function getlist($stories, $cat ,$ip, $city, $province, RedisService $redis, ErrorManager $err, EntityManagerInterface $entity, DateTimeHelper $datehelp):JsonResponse{
+    private function getlist(?array $stories, string $cat, string $ip, string|int $city, string|int $province, RedisService $redis, ErrorManager $err, EntityManagerInterface $entity, DateTimeHelper $datehelp):JsonResponse{
 
         if( !$stories ){
             return $err->restError(471);
