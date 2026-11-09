@@ -16,11 +16,9 @@ framework:
                         stories_path_change: ~
                 
             # failed: 'doctrine://default?queue_name=failed'
-            sync: 'sync://'
 
-        routing:
-            # Route your messages to the transports
-            'App\Message\AsyncMessage': async
+        # The service only consumes ChangeMediaPathMessage from the stories_path_change queue.
+        # Nothing is dispatched from the application, so no routing is needed.
 
 when@test:
     framework:

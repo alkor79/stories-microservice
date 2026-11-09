@@ -233,7 +233,7 @@ final class UpdateController extends AbstractController
        // return $this->json([$actives, $data]);
         
         if($actives + count($data['items']) > 10){
-            return $err->restError(466,['active' => count($actives), 'new'=> count($data['items']) ]);
+            return $err->restError(466,['active' => $actives, 'new'=> count($data['items']) ]);
         }
 
         $before = $story->getStory();

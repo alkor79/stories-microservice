@@ -13,11 +13,12 @@ REST service that stores and serves **stories** (short image/video items attache
 4. [Conventions](#conventions)
 5. [Data model](#data-model)
 6. [Endpoints](#endpoints)
-   - [Create](#create) · [Update](#update) · [Management](#management) · [Lists](#lists) · [View and like](#view-and-like) · [Queue](#queue)
-7. [Error codes](#error-codes)
-8. [Redis](#redis)
-9. [Tests](#tests)
-10. [Known issues](#known-issues)
+   - [Create](#create) · [Update](#update) · [Management](#management) · [Lists](#lists) · [View and like](#view-and-like)
+7. [Queue](#queue)
+8. [Error codes](#error-codes)
+9. [Redis](#redis)
+10. [Tests](#tests)
+11. [Known issues](#known-issues)
 
 ---
 
@@ -177,7 +178,6 @@ Routes are grouped by area. All `POST` bodies are JSON.
 | GET | `/provincelist/{province}/{cat}/{ip}` | Active stories of a province |
 | POST | `/view` | Mark an item as viewed |
 | POST | `/like` | Like or unlike an item |
-| POST | `/api/send-async` | Dispatch a test message to the queue |
 | GET | `/update`, `/management/` | Short route hints |
 
 ### Create
@@ -328,21 +328,19 @@ Body: `code` (item code), `ip`. Records a view and remembers it for the IP until
 
 Body: `code`, `ip`. Likes the item, or removes the like when this IP already liked it. Returns `data`: `itemId`, `storyId`, `action` (`add` or `remove`). Errors: 470, 463.
 
-### Queue
+---
 
-#### `POST /api/send-async`
+## Queue
 
-Body: `{ "message": "text" }`. Dispatches an `AsyncMessage` and returns `{"status":"Async message sent"}`. It is a test endpoint, see [Known issues](#known-issues).
+The only message the service accepts is the change of a media link. It arrives **asynchronously** through RabbitMQ and nothing else is consumed, dispatched or exposed over HTTP.
 
-**Changing media links through the queue.** The consumer reads the queue `stories_path_change` (exchange `stories_path_change`, type `direct`) of `MESSENGER_TRANSPORT_DSN`. The main system publishes a JSON message:
+The consumer (`messenger:consume async`, run by supervisor) reads the queue `stories_path_change` (exchange `stories_path_change`, type `direct`) of `MESSENGER_TRANSPORT_DSN`. The main system publishes a JSON message:
 
 ```json
 { "oldpath": "/media/old.mp4", "newpath": "/media/new.mp4" }
 ```
 
 For every item whose `item_link` equals `oldpath`, the consumer sets `newpath`, records a history row and refreshes the Redis lists if the item is active. A message without both fields is rejected.
-
----
 
 ## Error codes
 
@@ -413,7 +411,5 @@ These behaviours are in the current code and affect callers. Remove an entry whe
 - **`/management/active` ignores `expiration_min` and `expiration_max`.** Both conditions are inverted, so the filter is always "not expired yet, no upper limit".
 - **`/update/{adid}/changelocation`, `/update/suspend` and `/update/reactivate` do not work with `created_by_admin` alone.** The owner filter then looks for user `-1` and finds nothing: `changelocation` returns 459, `suspend` and `reactivate` fail with 500. Send the story owner's `user_id` as well.
 - **`/update/{storyid}/details` does not refresh the province list.** It calls `getStoryProvincia` without parentheses.
-- **`/update/{storyid}/additems` returns 500 instead of 466** when the story would exceed 10 active items.
 - **The `cat` filter in the lists does nothing.** Every story is returned whatever the category.
-- **`/api/send-async` fails against the real transport.** The `async` transport serializer only accepts `ChangeMediaPathMessage`, so an `AsyncMessage` is rejected. It works only in tests, where the transport is in memory.
 - **`docker-compose.yml` publishes `8086:80`**, but nginx listens on `8086` in the container. Containers on `app_shared_network` reach it on port 8086; the published port does not.

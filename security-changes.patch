@@ -94,10 +94,10 @@ index 37ffc5e..0000000
 -CMD ["rr", "serve"]
 \ No newline at end of file
 diff --git a/README.md b/README.md
-index 5d404a4..26dd707 100644
+index 5d404a4..0b6e222 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,226 +1,420 @@
+@@ -1,226 +1,415 @@
 - Create Story 
 -	- Endpoint - /create
 -	- Method: POST
@@ -339,11 +339,12 @@ index 5d404a4..26dd707 100644
 +4. [Conventions](#conventions)
 +5. [Data model](#data-model)
 +6. [Endpoints](#endpoints)
-+   - [Create](#create) · [Update](#update) · [Management](#management) · [Lists](#lists) · [View and like](#view-and-like) · [Queue](#queue)
-+7. [Error codes](#error-codes)
-+8. [Redis](#redis)
-+9. [Tests](#tests)
-+10. [Known issues](#known-issues)
++   - [Create](#create) · [Update](#update) · [Management](#management) · [Lists](#lists) · [View and like](#view-and-like)
++7. [Queue](#queue)
++8. [Error codes](#error-codes)
++9. [Redis](#redis)
++10. [Tests](#tests)
++11. [Known issues](#known-issues)
 +
 +---
 +
@@ -503,7 +504,6 @@ index 5d404a4..26dd707 100644
 +| GET | `/provincelist/{province}/{cat}/{ip}` | Active stories of a province |
 +| POST | `/view` | Mark an item as viewed |
 +| POST | `/like` | Like or unlike an item |
-+| POST | `/api/send-async` | Dispatch a test message to the queue |
 +| GET | `/update`, `/management/` | Short route hints |
 +
 +### Create
@@ -654,21 +654,19 @@ index 5d404a4..26dd707 100644
 +
 +Body: `code`, `ip`. Likes the item, or removes the like when this IP already liked it. Returns `data`: `itemId`, `storyId`, `action` (`add` or `remove`). Errors: 470, 463.
 +
-+### Queue
++---
 +
-+#### `POST /api/send-async`
++## Queue
 +
-+Body: `{ "message": "text" }`. Dispatches an `AsyncMessage` and returns `{"status":"Async message sent"}`. It is a test endpoint, see [Known issues](#known-issues).
++The only message the service accepts is the change of a media link. It arrives **asynchronously** through RabbitMQ and nothing else is consumed, dispatched or exposed over HTTP.
 +
-+**Changing media links through the queue.** The consumer reads the queue `stories_path_change` (exchange `stories_path_change`, type `direct`) of `MESSENGER_TRANSPORT_DSN`. The main system publishes a JSON message:
++The consumer (`messenger:consume async`, run by supervisor) reads the queue `stories_path_change` (exchange `stories_path_change`, type `direct`) of `MESSENGER_TRANSPORT_DSN`. The main system publishes a JSON message:
 +
 +```json
 +{ "oldpath": "/media/old.mp4", "newpath": "/media/new.mp4" }
 +```
 +
 +For every item whose `item_link` equals `oldpath`, the consumer sets `newpath`, records a history row and refreshes the Redis lists if the item is active. A message without both fields is rejected.
-+
-+---
 +
 +## Error codes
 +
@@ -739,11 +737,8 @@ index 5d404a4..26dd707 100644
 +- **`/management/active` ignores `expiration_min` and `expiration_max`.** Both conditions are inverted, so the filter is always "not expired yet, no upper limit".
 +- **`/update/{adid}/changelocation`, `/update/suspend` and `/update/reactivate` do not work with `created_by_admin` alone.** The owner filter then looks for user `-1` and finds nothing: `changelocation` returns 459, `suspend` and `reactivate` fail with 500. Send the story owner's `user_id` as well.
 +- **`/update/{storyid}/details` does not refresh the province list.** It calls `getStoryProvincia` without parentheses.
-+- **`/update/{storyid}/additems` returns 500 instead of 466** when the story would exceed 10 active items.
 +- **The `cat` filter in the lists does nothing.** Every story is returned whatever the category.
-+- **`/api/send-async` fails against the real transport.** The `async` transport serializer only accepts `ChangeMediaPathMessage`, so an `AsyncMessage` is rejected. It works only in tests, where the transport is in memory.
 +- **`docker-compose.yml` publishes `8086:80`**, but nginx listens on `8086` in the container. Containers on `app_shared_network` reach it on port 8086; the published port does not.
-+- **An item with id `66` is always returned as a video** in the lists (a hardcoded exception in `ListController`).
 diff --git a/compose.override.yaml b/compose.override.yaml
 deleted file mode 100644
 index c5612b0..0000000
@@ -5560,6 +5555,24 @@ index 56a650d..0000000
 -framework:
 -    mailer:
 -        dsn: '%env(MAILER_DSN)%'
+diff --git a/config/packages/messenger.yaml b/config/packages/messenger.yaml
+index 8c4f76c..472a913 100644
+--- a/config/packages/messenger.yaml
++++ b/config/packages/messenger.yaml
+@@ -16,11 +16,9 @@ framework:
+                         stories_path_change: ~
+                 
+             # failed: 'doctrine://default?queue_name=failed'
+-            sync: 'sync://'
+ 
+-        routing:
+-            # Route your messages to the transports
+-            'App\Message\AsyncMessage': async
++        # The service only consumes ChangeMediaPathMessage from the stories_path_change queue.
++        # Nothing is dispatched from the application, so no routing is needed.
+ 
+ when@test:
+     framework:
 diff --git a/config/packages/notifier.yaml b/config/packages/notifier.yaml
 deleted file mode 100644
 index d02f986..0000000
@@ -5971,7 +5984,7 @@ index e3ba7fd..fb84867 100644
              $story->setStoryCategory($data['story_category']);
          }
 diff --git a/src/Controller/ListController.php b/src/Controller/ListController.php
-index ee392e1..41e1841 100644
+index ee392e1..27a36c0 100644
 --- a/src/Controller/ListController.php
 +++ b/src/Controller/ListController.php
 @@ -26,7 +26,7 @@ final class ListController extends AbstractController
@@ -5983,6 +5996,60 @@ index ee392e1..41e1841 100644
          return $this->getList($stories, $cat, $ip, 0, $province, $redis, $err, $entity, $datehelp);
      }
  
+@@ -76,9 +76,6 @@ final class ListController extends AbstractController
+                 $prepitem['item_link'] = $item['item_link'];
+                 $prepitem['item_code'] = $item['item_code'];
+                 $prepitem['item_type'] = $item['item_type'];
+-                if($item["id"] == 66 ){
+-                    $prepitem['item_type'] = 2;
+-                }
+                 $prepitem['viewed']    = (!empty($views[$redis->getPrefix("item"). $item['id']]))? "yes" : "no";
+                 $prepitem['liked']     = (!empty($likes[$redis->getPrefix("item"). $item['id']]))? "yes" : "no";
+                 $prepitem['likes']     =  (isset($storyLikes[$redis->getPrefix("item"). $item['id']]))?intval($storyLikes[$redis->getPrefix("item"). $item['id']]): 0;
+diff --git a/src/Controller/MessageController.php b/src/Controller/MessageController.php
+deleted file mode 100644
+index e6bbfee..0000000
+--- a/src/Controller/MessageController.php
++++ /dev/null
+@@ -1,24 +0,0 @@
+-<?php
+-namespace  App\Controller;
+-
+-use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+-use App\Message\AsyncMessage;
+-use Symfony\Component\HttpFoundation\JsonResponse;
+-use Symfony\Component\HttpFoundation\Request;
+-use Symfony\Component\Messenger\MessageBusInterface;
+-use Symfony\Component\Routing\Attribute\Route;
+-
+-class MessageController extends AbstractController
+-{
+-     
+-     #[Route('/api/send-async', methods: ['POST'])]
+-    public function sendAsync(Request $request, MessageBusInterface $bus): JsonResponse
+-    {
+-        $content = json_decode($request->getContent(), true);
+-        
+-        $bus->dispatch(new AsyncMessage($content['message'] ?? 'No message'));
+-        
+-        return $this->json(['status' => 'Async message sent']);
+-    }
+-
+-}
+\ No newline at end of file
+diff --git a/src/Controller/UpdateController.php b/src/Controller/UpdateController.php
+index 173516b..f82a5aa 100644
+--- a/src/Controller/UpdateController.php
++++ b/src/Controller/UpdateController.php
+@@ -233,7 +233,7 @@ final class UpdateController extends AbstractController
+        // return $this->json([$actives, $data]);
+         
+         if($actives + count($data['items']) > 10){
+-            return $err->restError(466,['active' => count($actives), 'new'=> count($data['items']) ]);
++            return $err->restError(466,['active' => $actives, 'new'=> count($data['items']) ]);
+         }
+ 
+         $before = $story->getStory();
 diff --git a/src/EventSubscriber/ApiKeySubscriber.php b/src/EventSubscriber/ApiKeySubscriber.php
 new file mode 100644
 index 0000000..554c5f9
@@ -6118,6 +6185,98 @@ index 21b8731..0000000
 -        return null !== $expected && '' !== $expected && hash_equals($expected, $given);
 -    }
 -}
+diff --git a/src/Message/AsyncMessage.php b/src/Message/AsyncMessage.php
+deleted file mode 100644
+index 2518da5..0000000
+--- a/src/Message/AsyncMessage.php
++++ /dev/null
+@@ -1,16 +0,0 @@
+-<?php
+-
+-namespace App\Message;
+-
+-class AsyncMessage
+-{
+-    public function __construct(
+-        private string $content,
+-    ) {
+-    }
+-
+-    public function getContent(): string
+-    {
+-        return $this->content;
+-    }
+-}
+\ No newline at end of file
+diff --git a/src/Message/SyncMessage.php b/src/Message/SyncMessage.php
+deleted file mode 100644
+index 3261d14..0000000
+--- a/src/Message/SyncMessage.php
++++ /dev/null
+@@ -1,16 +0,0 @@
+-<?php
+-
+-namespace App\Message;
+-
+-class SyncMessage
+-{
+-    public function __construct(
+-        private string $content,
+-    ) {
+-    }
+-
+-    public function getContent(): string
+-    {
+-        return $this->content;
+-    }
+-}
+\ No newline at end of file
+diff --git a/src/MessageHandler/AsyncMessageHandler.php b/src/MessageHandler/AsyncMessageHandler.php
+deleted file mode 100644
+index 290abf8..0000000
+--- a/src/MessageHandler/AsyncMessageHandler.php
++++ /dev/null
+@@ -1,16 +0,0 @@
+-<?php
+-
+-namespace App\MessageHandler;
+-
+-use App\Message\AsyncMessage;
+-use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+-
+-#[AsMessageHandler]
+-class AsyncMessageHandler
+-{
+-    public function __invoke(AsyncMessage $message)
+-    {
+-        // Process your async message here
+-        echo 'Received async message: '.$message->getContent()."\n";
+-    }
+-}
+\ No newline at end of file
+diff --git a/src/MessageHandler/SyncMessageHandler.php b/src/MessageHandler/SyncMessageHandler.php
+deleted file mode 100644
+index 21f5e35..0000000
+--- a/src/MessageHandler/SyncMessageHandler.php
++++ /dev/null
+@@ -1,16 +0,0 @@
+-<?php
+-
+-namespace App\MessageHandler;
+-
+-use App\Message\SyncMessage;
+-use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+-
+-#[AsMessageHandler]
+-class SyncMessageHandler
+-{
+-    public function __invoke(SyncMessage $message)
+-    {
+-        // Process your sync message here
+-        echo 'Received sync message: '.$message->getContent()."\n";
+-    }
+-}
+\ No newline at end of file
 diff --git a/src/Service/AccessGuard.php b/src/Service/AccessGuard.php
 deleted file mode 100644
 index f82c240..0000000
@@ -6650,33 +6809,66 @@ index 8416f09..d1b4110 100644
          self::assertResponseIsSuccessful();
      }
 diff --git a/tests/Controller/MessageControllerTest.php b/tests/Controller/MessageControllerTest.php
-index 0c19f11..2270fa7 100644
+deleted file mode 100644
+index 0c19f11..0000000
 --- a/tests/Controller/MessageControllerTest.php
-+++ b/tests/Controller/MessageControllerTest.php
-@@ -9,7 +9,7 @@ final class MessageControllerTest extends WebTestCase
- {
-     public function testSendAsyncDispatchesTheGivenMessage(): void
-     {
++++ /dev/null
+@@ -1,40 +0,0 @@
+-<?php
+-
+-namespace App\Tests\Controller;
+-
+-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+-use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+-
+-final class MessageControllerTest extends WebTestCase
+-{
+-    public function testSendAsyncDispatchesTheGivenMessage(): void
+-    {
 -        $client = self::createClient();
-+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
- 
-         $client->request('POST', '/api/send-async', content: json_encode(['message' => 'hello world']));
- 
-@@ -26,7 +26,7 @@ final class MessageControllerTest extends WebTestCase
- 
-     public function testSendAsyncFallsBackToDefaultMessageWhenMissing(): void
-     {
+-
+-        $client->request('POST', '/api/send-async', content: json_encode(['message' => 'hello world']));
+-
+-        self::assertResponseIsSuccessful();
+-        $payload = json_decode($client->getResponse()->getContent(), true);
+-        self::assertSame('Async message sent', $payload['status']);
+-
+-        /** @var InMemoryTransport $transport */
+-        $transport = self::getContainer()->get('messenger.transport.async');
+-        $sent = $transport->getSent();
+-        self::assertCount(1, $sent);
+-        self::assertSame('hello world', $sent[0]->getMessage()->getContent());
+-    }
+-
+-    public function testSendAsyncFallsBackToDefaultMessageWhenMissing(): void
+-    {
 -        $client = self::createClient();
-+        $client = self::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
- 
-         $client->request('POST', '/api/send-async', content: json_encode([]));
- 
+-
+-        $client->request('POST', '/api/send-async', content: json_encode([]));
+-
+-        self::assertResponseIsSuccessful();
+-
+-        /** @var InMemoryTransport $transport */
+-        $transport = self::getContainer()->get('messenger.transport.async');
+-        $sent = $transport->getSent();
+-        self::assertSame('No message', $sent[0]->getMessage()->getContent());
+-    }
+-}
 diff --git a/tests/Controller/UpdateControllerTest.php b/tests/Controller/UpdateControllerTest.php
-index 310feef..a2a01ef 100644
+index 310feef..2b79dfc 100644
 --- a/tests/Controller/UpdateControllerTest.php
 +++ b/tests/Controller/UpdateControllerTest.php
-@@ -8,7 +8,7 @@ final class UpdateControllerTest extends WebTestCase
+@@ -2,15 +2,42 @@
+ 
+ namespace App\Tests\Controller;
+ 
++use App\Tests\Support\StoryFixtures;
+ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+ 
+ final class UpdateControllerTest extends WebTestCase
  {
++    use StoryFixtures;
++
      public function testIndex(): void
      {
 -        $client = static::createClient();
@@ -6684,6 +6876,32 @@ index 310feef..a2a01ef 100644
          $client->request('GET', '/update');
  
          self::assertResponseIsSuccessful();
+     }
++
++    public function testAddItemsRefusesMoreThanTenActiveItems(): void
++    {
++        $client = static::createClient([], ['HTTP_X_API_KEY' => 'test-api-key']);
++
++        $story = $this->createStory(['story_status' => 1]);
++        for ($i = 0; $i < 10; $i++) {
++            $this->createItem($story, ['item_status' => 1]);
++        }
++        $this->flush();
++
++        $client->request('POST', '/update/'.$story->getId().'/additems', content: json_encode([
++            'ip' => '127.0.0.1',
++            'created_by_admin' => 0,
++            'items' => [
++                ['item_link' => '/extra/item.jpg', 'item_type' => 1, 'item_status' => 1],
++            ],
++        ]));
++
++        self::assertResponseIsSuccessful();
++        $payload = json_decode($client->getResponse()->getContent(), true);
++        self::assertSame(466, $payload['code']);
++        self::assertStringContainsString('10', $payload['error']);
++    }
+ }
 diff --git a/tests/Controller/ViewControllerTest.php b/tests/Controller/ViewControllerTest.php
 index 4b0fb55..caa79b3 100644
 --- a/tests/Controller/ViewControllerTest.php
