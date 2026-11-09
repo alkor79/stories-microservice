@@ -1,0 +1,33 @@
+{
+    "story_name": "7th Story",
+    "ad_id" :9990,
+    "user_id": 120,
+    "phone": "0736622183",
+    "mini_image":"https://images.nuevoloquo.ch/nl-images2/ai/22/64/45/226445_thumb_5_1747689962.jpg",
+    "story_provincia": 122,
+    "story_city": "Bucuresti",
+    "ip": "192.168.1.16",
+    "items":[
+        {
+            "item_link": "https://images.nuevoloquo.ch/nl-images2/ai/22/64/45/big_226445_1_1747689962.jpg",
+            "item_type": 1
+        },
+        {
+            "item_link": "https://images.nuevoloquo.ch/nl-images2/ai/22/64/45/big_226445_1_1747689962.jpg",
+            "item_type": 1
+        },
+        {
+            "item_link": "https://images.nuevoloquo.ch/nl-images2/ai/22/64/45/big_226445_1_1747689962.jpg",
+            "item_type": 1
+        },
+        {
+            "item_link": "https://images.nuevoloquo.ch/nl-images2/ai/22/64/45/big_226445_1_1747689962.jpg",
+            "item_type": 1
+        },
+        {
+            "item_link": "https://images.nuevoloquo.ch/nl-images2/ai/22/64/45/big_226445_1_1747689962.jpg",
+            "item_type": 1
+        }
+    ],
+    "endpoint": "localhost:8086/create"
+}

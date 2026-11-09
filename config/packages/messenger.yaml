@@ -1,0 +1,29 @@
+framework:
+    messenger:
+        # Uncomment this (and the failed transport below) to send failed messages to this transport for later handling.
+        # failure_transport: failed
+
+        transports:
+            #https://symfony.com/doc/current/messenger.html#transport-configuration
+            async: 
+                dsn: '%env(default::MESSENGER_TRANSPORT_DSN)%'
+                serializer: App\Serializer\JsonMessageSerializer
+                options:
+                    exchange:
+                        name: stories_path_change
+                        type: direct
+                    queues:
+                        stories_path_change: ~
+                
+            # failed: 'doctrine://default?queue_name=failed'
+            sync: 'sync://'
+
+        routing:
+            # Route your messages to the transports
+            'App\Message\AsyncMessage': async
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                async: 'in-memory://'

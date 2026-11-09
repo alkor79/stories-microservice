@@ -1,0 +1,52 @@
+Tables 
+
+stories
+	fields: story_id, ad_id, user-id, story-name, phone, mini_image, creation_date, expiration_date, story_status( 0 - pending, 1 - approved, 2 - disabled, 3 - expired, 4 - edited ) 
+
+story_items
+	fields: item_id, story_id, item_link, item_type(image, video), item_status(0 - pending, 1 - approved, 2 - denied, 3- expired )
+	
+story_history
+	fields: history_id, story_id, story_action(creation, approved(activated), denied, reactivated, removed ), history_date, admin_id, ip 
+	
+ENDPOINTS 
+we are going to create some restfull enpoints that we are requesting from the cakephp (it will not be exposed to the outside)
+ 
+	/list/{city} [GET]
+		return  a json with the list of stories that are active in that city ordered by the expiration_date (LIFO)
+	
+	/checkStory/phone/{phone_number} 
+		-returns json with story details or error 
+	
+	/getStory/ad_id/{ad_id} [GET]
+		-returns json with story details and story_items
+	
+	/create [POST]
+		creates the story for an ad 
+		- returns story_id or an error if the ad already has a story, or the phone numbe is already linked to an existing story 
+    
+	/additems [POST]
+		- adds items to story(here we can use the video- microservice to start converting videos) 
+		- return success of fail on each item
+
+	/list/pending [GET]
+		-gets list of pending stories as JSON 
+	
+	/approve/{storyID} [POST]
+		- changes the status for the story
+		- adds the story to redis ordered set with the timestamp as index 
+		- adds the story to an redis list that will keep the items and likes and it will be used to return json to show the information (this will probably will change when implementation start)
+	
+	/deny/{storyID} [POST]
+		- changes the status for the story
+		- removes the story from redis ordered set (if previously approved )
+		- removes the story from  redis list (if previously approved )
+	
+	/like/{storyID}/itemID [POST]
+		
+		add a record to a redis list(expires when story expires) with itemID and the ip of the like   
+		if there is a like in the list the record is removed the like si counted down 
+		update likes to itemID storyID in redis list
+		
+another option is to create some endpoints that can be exposed to the public (/list/{city} , /getStory/ad_id/{ad_id} [GET](itstead of adid we will need a hash ), /like/{storyID}/itemID [POST](hash again ) )
+ if we do that we can group the  public endpoints to /public/normalEndPoints (ex. /public/list/{city})

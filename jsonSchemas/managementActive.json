@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "properties": {
+    "created_by_admin": {
+      "type": "integer"
+    },
+    "ip": {
+      "type": "string"
+    },
+    "city": {
+      "type": "string"
+    },
+    "provincia": {
+      "type": "integer"
+    },
+    "ad_id": {
+      "type": "integer"
+    },
+    "user_id": {
+      "type": "integer"
+    },
+    "expiration_min": {
+      "type": "string"
+    },
+    "expiration_max": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "created_by_admin",
+    "ip"
+   
+  ]
+}

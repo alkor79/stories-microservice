@@ -1,0 +1,8 @@
+# "**/" so these also apply when the build context is a parent directory.
+# .env itself stays: Symfony refuses to boot without it, and it holds no secrets.
+**/.git
+**/.env.*
+**/tests
+**/var
+**/docker.old
+**/*.exe

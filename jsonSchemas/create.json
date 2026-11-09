@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "properties": {
+    "story_name": {
+      "type": "string"
+    },
+    "ad_id": {
+      "type": "integer"
+    },
+    "user_id": {
+      "type": "integer"
+    },
+    "phone": {
+      "type": "string"
+    },
+    "mini_image": {
+      "type": "string"
+    },
+    "story_provincia": {
+      "type": "integer"
+    },
+    "story_city": {
+      "type": "string"
+    },
+    "story_category": {
+      "type": "integer"
+    },
+    "ip": {
+      "type": "string"
+    },
+    "created_by_admin": {
+      "type": "integer"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_link": {
+            "type": "string"
+          },
+          "item_type": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          }
+        },
+        "required": [
+          "item_link",
+          "item_type"
+        ]
+      }
+    }
+  },
+  "required": [
+    "story_name",
+    "ad_id",
+    "user_id",
+    "phone",
+    "mini_image",
+    "story_provincia",
+    "story_city",
+    "story_category",
+    "ip",
+    "items"
+  ]
+}

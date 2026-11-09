@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "item_link": {
+        "type": "string",
+        "enum": [
+          "https://images.nuevoloquo.ch/nl-images2/ai/48/08/57/show_480857_2_1747347557.jpg"
+        ]
+      },
+      "item_type": {
+        "type": "integer",
+        "enum": [
+          1
+        ]
+      }
+    },
+    "required": [
+      "item_link",
+      "item_type"
+    ]
+  }
+}

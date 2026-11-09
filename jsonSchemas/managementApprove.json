@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "properties": {
+    "ip": {
+      "type": "string"
+    },
+    "created_by_admin": {
+      "type": "integer"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "integer"
+          },
+          "item_status": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "item_status"
+        ]
+      }
+    }
+  },
+  "required": [
+    "ip",
+    "created_by_admin",
+    "items"
+  ]
+}
