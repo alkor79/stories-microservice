@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Attribute\Audited;
 use App\Entity\StoryStories;
 use App\Entity\StoryHistory;
 use App\Entity\StoryItems;
@@ -22,8 +23,8 @@ use Symfony\Component\Routing\Attribute\Route;
 final class UpdateController extends AbstractController
 {
 
-        
-    #[Route('/update', name: 'app_update')]
+    #[Audited]
+    #[Route('/update', name: 'app_update', methods:['GET'])]
     public function index(Request $request, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository): JsonResponse
     {
         return $this->json([
@@ -32,7 +33,9 @@ final class UpdateController extends AbstractController
         ]);
     }
 
-    #[Route('/update/changedetails', name: 'app_update_status_details_adid', methods:['POST'])]
+
+    // POST kept temporarily while the backend migrates to PATCH
+    #[Route('/update/changedetails', name: 'app_update_status_details_adid', methods:['PATCH', 'POST'])]
     public function changedetails( Request $request, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemRepos, ErrorManager $errorManager, RedisService $redisService): JsonResponse
     {
         $status = "ChangeDetails";
@@ -48,7 +51,7 @@ final class UpdateController extends AbstractController
         $story = $storyRepository->findbyActivebyAdID($data['ad_id'], $data["user_id"] ?? 0);
 
         if(empty($story)){
-            return $errorManager->restError(452,["id" => $data['ad_id']]);
+            return $errorManager->restError(460,["id" => $data['ad_id']]);
         }
         $previousState = $story->getStory();
         $data['created_by_admin'] = $data['created_by_admin'] ?? 0;
@@ -86,7 +89,7 @@ final class UpdateController extends AbstractController
     }
     
 
-    #[Route('/update/{storyid}/details', name: 'app_update_status_details', methods:['POST'])]
+    #[Route('/update/{storyid}/details', name: 'app_update_status_details', methods:['PATCH', 'POST'])]
     public function details( Request $request, string $storyid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemRepos, ErrorManager $errorManager, RedisService $redisService): JsonResponse
     {
         $status = "ChangeDetails";
@@ -101,7 +104,7 @@ final class UpdateController extends AbstractController
 
         $story = $storyRepository->find($storyid);
         if(empty($story)){
-            return $errorManager->restError(459,["id" => $storyid]);
+            return $errorManager->restError(460,["id" => $storyid]);
         }
         $previousState = $story->getStory();
         $data['created_by_admin'] = $data['created_by_admin'] ?? 0;
@@ -138,7 +141,7 @@ final class UpdateController extends AbstractController
         return $errorManager->ok(message: " Changed details for story  " . $story->getId() );
     }
     
-    #[Route('/update/{adid}/changelocation', name:'app_change_location', methods:['POST'])]
+    #[Route('/update/{adid}/changelocation', name:'app_change_location', methods:['PATCH', 'POST'])]
     public function changeProvinceCity(Request $request, string $adid, EntityManagerInterface $entityInterface, StoryStoriesRepository $storyRepository, StoryItemsRepository $itemsRepo, ErrorManager $errorManager, RedisService $redisService):JsonResponse
     {
         $status = "changelocation";
@@ -153,9 +156,9 @@ final class UpdateController extends AbstractController
         $user_id = ($data['created_by_admin'])? 0 : $data["user_id"]; // 0 = no owner filter (admin)
 
         $story = $storyRepository->findbyActivebyAdID($data['ad_id'],  $user_id);
-        
+
         if(empty($story)){
-            return $errorManager->restError(459);
+            return $errorManager->restError(460, ["id" => $data['ad_id']]);
         }
 
         $previousState = $story->getStory();
@@ -224,11 +227,19 @@ final class UpdateController extends AbstractController
         }
         $data = json_decode($request->getContent(),true);
 
-        if(!count($data)){
-            return $err->restError(464);
+        if(empty($data)){
+            return $err->restError(451);
         }
-        
+
+        if(empty($data['items'])){
+            return $err->restError(486);
+        }
+
         $story = $entity->getRepository(StoryStories::class)->find($storyid);
+
+        if(!$story){
+            return $err->restError(460, ['id' => $storyid]);
+        }
 
         if($story->getStoryStatus() == 2 ){ //story rejected
             return $err->restError(465);
@@ -251,7 +262,7 @@ final class UpdateController extends AbstractController
         $newExpiratondate = new DateTime("+1 day");
         foreach($data['items'] as $item){
             if(empty($item['item_link']) || empty($item['item_type']) || !in_array($item['item_type'],[1,2]) ){
-                return $err->restError(465);
+                return $err->restError(464);
             }
             $status = (!empty($item['item_status']))?$item['item_status']: 0;
             $storyItem = new StoryItems();
@@ -294,7 +305,7 @@ final class UpdateController extends AbstractController
         }
         return $err->ok(message: $added . " Item(s) added ", data:['active_items' => $actives,  'pending_items' => $pending  , 'added'=> $added] );
     }
-    
+    #[Audited]
     #[Route('/update/{userid}/getphones', name:'app_get_phone_for_user',methods:['GET'])]
     public function getUserPhones(string $userid, EntityManagerInterface $ent, ErrorManager $err, DateTimeHelper $dh):JsonResponse
     {
@@ -358,10 +369,13 @@ final class UpdateController extends AbstractController
     #[Route('/update/searchitem', name:'app_search_item', methods:['GET'])]
     public function searchItem(Request $request, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
     {
-        $data = json_decode($request->getContent(), true);
-        if($data['item_link']){
-            $item = $entity->getRepository(StoryItems::class)->findItemBy('item_link', $data['item_link']);
+        // GET: the link comes from the query string; a JSON body is still accepted for existing clients
+        $body = json_decode($request->getContent(), true);
+        $link = $request->query->get('item_link') ?? (is_array($body) ? ($body['item_link'] ?? null) : null);
+        if(empty($link)){
+            return $err->restError(470);
         }
+        $item = $entity->getRepository(StoryItems::class)->findItemBy('item_link', $link);
         if($item){
             $output['item_id']      = $item->getId();
             $output['item_status']  = $item->getItemStatus();
@@ -377,7 +391,7 @@ final class UpdateController extends AbstractController
         return $err->restError(470);
     }
 
-    #[Route('/update/replaceitem', name:'app_replace_item', methods:['POST'])]
+    #[Route('/update/replaceitem', name:'app_replace_item', methods:['PATCH', 'POST'])]
     public function replaceItem(Request $request, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
     {
         $data = json_decode($request->getContent(), true);
@@ -422,23 +436,26 @@ final class UpdateController extends AbstractController
         return $err->restError(470);
     }
 
-    #[Route('/update/{storyid}/delete/{itemid}', name:'app_delete_item', methods:['POST'])]
+    // POST kept temporarily while the backend migrates to DELETE
+    #[Route('/update/{storyid}/delete/{itemid}', name:'app_delete_item', methods:['DELETE', 'POST'])]
     public function delete(Request $request, string $storyid, string $itemid, EntityManagerInterface $entity, RedisService $redis, ErrorManager $err, DateTimeHelper $dh ):JsonResponse
     {
-         $data = json_decode($request->getContent(), true);
+        // DELETE bodies are dropped by some proxies/clients, so query-string values are accepted too
+        $body = json_decode($request->getContent(), true);
+        $data = array_merge($request->query->all(), is_array($body) ? $body : []);
         if(empty($storyid)){
             return $err->restError(459);
         }
-        
+
         $item = $entity->getRepository(StoryItems::class)->find($itemid);
         if(empty($item)){
             return $err->restError(470);
         }
 
         $story = $item->getStoryId();
-       
+
         if(empty($story) || $story->getId() != $storyid){
-            return $err->restError(459, ["id" => $storyid]);
+            return $err->restError(460, ["id" => $storyid]);
         }
 
         if($data["created_by_admin"] == 0 && $story->getUserId() != $data['user_id']){
@@ -525,7 +542,7 @@ final class UpdateController extends AbstractController
 
         $story = $entity->getRepository(StoryStories::class)->findbyActivebyAdID($data['ad_id'],  $user_id);
         if(empty($story)){
-            return $err->restError(459);
+            return $err->restError(460, ["id" => $data['ad_id']]);
         }
         $before = $story->getStory();
 
@@ -564,7 +581,7 @@ final class UpdateController extends AbstractController
 
         $story = $entity->getRepository(StoryStories::class)->findbySuspendedbyAdID($data['ad_id'],  $user_id);
         if(empty($story)){
-            return $err->restError(459);
+            return $err->restError(460, ["id" => $data['ad_id']]);
         }
         $before = $story->getStory();
         if($story->getStoryStatus() != 5){
@@ -598,11 +615,14 @@ final class UpdateController extends AbstractController
         }
         
         $item = $entity->getRepository(StoryItems::class)->find($itemid);
+        if(empty($item)){
+            return $err->restError(470);
+        }
 
         $story = $item->getStoryId();
-       
+
         if(empty($story) || $story->getId() != $storyid){
-            return $err->restError(459, ["id" => $storyid]);
+            return $err->restError(460, ["id" => $storyid]);
         }
 
         if($data["created_by_admin"] == 0 && $story->getUserId() != $data['user_id']){

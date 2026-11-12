@@ -1,52 +1,123 @@
-Tables 
+PROCESS NOTES  (design notes; the full reference is README.md)
 
-stories
-	fields: story_id, ad_id, user-id, story-name, phone, mini_image, creation_date, expiration_date, story_status( 0 - pending, 1 - approved, 2 - disabled, 3 - expired, 4 - edited ) 
+The service stores and serves "stories" (short image/video items attached to an ad).
+It is called only by the main system's backend, over a private VPN, with one shared
+API key (header X-Api-Key). It is never exposed to end users and has no roles:
+created_by_admin (the admin id) is taken from the request body as given.
+
+
+TABLES
+
+story_stories
+	fields: id, ad_id, user_id, story_name, phone, mini_image, ad_url, story_category,
+	        story_provincia, story_city, creation_date, expiration_date, last_change, story_status
+	story_status: 0 - pending, 1 - approved (active), 2 - disabled/denied, 4 - deleted, 5 - suspended
+
+story_phones
+	fields: id, story (FK to story_stories), phone_number
+	a phone number can belong to one story only (error 480 on create)
 
 story_items
-	fields: item_id, story_id, item_link, item_type(image, video), item_status(0 - pending, 1 - approved, 2 - denied, 3- expired )
-	
-story_history
-	fields: history_id, story_id, story_action(creation, approved(activated), denied, reactivated, removed ), history_date, admin_id, ip 
-	
-ENDPOINTS 
-we are going to create some restfull enpoints that we are requesting from the main system (it will not be exposed to the outside)
- 
-	/list/{city} [GET]
-		return  a json with the list of stories that are active in that city ordered by the expiration_date (LIFO)
-	
-	/checkStory/phone/{phone_number} 
-		-returns json with story details or error 
-	
-	/getStory/ad_id/{ad_id} [GET]
-		-returns json with story details and story_items
-	
-	/create [POST]
-		creates the story for an ad 
-		- returns story_id or an error if the ad already has a story, or the phone numbe is already linked to an existing story 
-    
-	/additems [POST]
-		- adds items to story(here we can use the video- microservice to start converting videos) 
-		- return success of fail on each item
+	fields: id, story_id_id (FK to story_stories), item_link, item_type, item_status, item_expire, item_code, likes
+	item_type:   1 - image (jpg, png, webp), 2 - video (mp4, avi, webm)
+	item_status: 0 - pending, 1 - active, 2 - denied/disabled, 4 - removed, 5 - suspended
+	item_code is the public unique code used by /view and /like
 
-	/list/pending [GET]
-		-gets list of pending stories as JSON 
-	
-	/approve/{storyID} [POST]
-		- changes the status for the story
-		- adds the story to redis ordered set with the timestamp as index 
-		- adds the story to an redis list that will keep the items and likes and it will be used to return json to show the information (this will probably will change when implementation start)
-	
-	/deny/{storyID} [POST]
-		- changes the status for the story
-		- removes the story from redis ordered set (if previously approved )
-		- removes the story from  redis list (if previously approved )
-	
-	/like/{storyID}/itemID [POST]
-		
-		add a record to a redis list(expires when story expires) with itemID and the ip of the like   
-		if there is a like in the list the record is removed the like si counted down 
-		update likes to itemID storyID in redis list
-		
-another option is to create some endpoints that can be exposed to the public (/list/{city} , /getStory/ad_id/{ad_id} [GET](itstead of adid we will need a hash ), /like/{storyID}/itemID [POST](hash again ) )
- if we do that we can group the  public endpoints to /public/normalEndPoints (ex. /public/list/{city})
+story_history
+	fields: id, story_id_id (FK to story_stories), story_action, action_date, admin_id, ip, before_object, after_object, aditional_info
+	every change writes one row (state before and after as JSON)
+
+story_views / story_likes
+	fields: id, item_id_id (FK to story_items, nullable), item_code, ip, view_date / like_date
+
+Rules
+	- an approved item is active for 1 day; the story expiration_date follows its newest active item
+	- a story has at most 10 active items
+	- an expired item can be reactivated for 2 days after it expired
+
+
+ENDPOINTS
+
+Restful endpoints requested by the main system (not exposed to the outside).
+Methods follow the action:
+	GET     reads (parameters in the query string)
+	POST    creates or runs a command (approve, suspend, reactivate, like, view)
+	PATCH   changes fields of a story or item
+	DELETE  removes an item
+
+	Transition: PATCH/DELETE/GET routes still accept POST (and the read routes still accept
+	a JSON body) until the backend has migrated. The POST variants are deprecated.
+
+	/create [POST]                                      returns 201
+		creates the story for an ad (pending, or approved at once if an item has item_status 1)
+		- returns storyID, or an error if a phone is already linked to another story
+
+	/update/changedetails [PATCH]                       story found by ad_id (+ user_id)
+	/update/{storyid}/details [PATCH]                   story found by id
+		- changes story_name and/or mini_image
+	/update/{adid}/changelocation [PATCH]
+		- changes province, city or category; moves the story between the redis lists
+	/update/{storyid}/additems [POST]
+		- adds items (the story keeps at most 10 active items)
+	/update/{userid}/getphones [GET]                    phones used by a user
+	/update/{userid}/getstories [GET]                   stories of a user with their items
+	/update/searchitem?item_link=... [GET]              finds an item by link
+	/update/replaceitem [PATCH]                         replaces an item's link
+	/update/{storyid}/delete/{itemid} [DELETE]          removes an item (soft, item_status 4)
+		- ip, created_by_admin, user_id go in the query string (or a JSON body)
+	/update/deletestorybyphones [POST]                  deletes a story whose phones moved to another ad
+	/update/suspend [POST]                              suspends an active story
+	/update/reactivate [POST]                           reactivates a suspended story
+	/update/{storyid}/reactivate/{itemid} [POST]        reactivates an expired item for another day
+
+	/management/pending [GET]                           stories with pending items
+	/management/active [GET]                            active stories, with filters
+	/management/{storyid}/getstory [GET]                one story
+	/management/{storyid}/approve [POST]                approves/denies items; adds the story to redis
+	/management/{storyid}/disable [POST]                disables the story and its items; removes it from redis
+		- every management call needs ip and created_by_admin
+
+	/citylist/{city}/{cat}/{ip} [GET]                   active stories of a city, from redis only
+	/provincelist/{province}/{cat}/{ip} [GET]           active stories of a province, from redis only
+		- unseen stories first, then by most recent change
+
+	/view [POST]                                        marks an item as viewed by an ip
+	/like [POST]                                        likes an item; a second call from the same ip removes the like
+		- stored in redis (views:{ip}, likes:{ip}, storyLikes:{storyId}); likes expire with the story
+
+
+RESPONSES AND HTTP STATUS
+
+	Body keeps the internal code:
+		success: { "code": 200, "Message": "...", "data": ... }
+		error:   { "code": 459, "error": "...", "data": ... }
+
+	The HTTP status is derived from the error code (ErrorManager::STATUS, default 400):
+		400  malformed JSON                                    451
+		403  forbidden (not admin / not the owner)             467, 475, 483
+		404  not found                                         460, 470, 471
+		409  duplicate or state conflict                       457, 458, 462, 465, 466, 472, 473, 474, 479, 480, 485
+		422  missing or invalid field, nothing to change       450, 452, 453, 454, 456, 459, 461, 463, 464, 468,
+		                                                       476, 477, 478, 481, 482, 484, 486
+	Other statuses: 200 success, 201 on /create, 401 wrong/missing key, 405 wrong method, 500 unexpected error.
+
+	Code meanings changed with this version:
+		460  story not found (used for every "story not found", it names the id)
+		464  badly formatted item
+		486  no items sent (was a duplicate of 464)
+
+
+QUEUE
+
+	The only asynchronous input is the change of a media link: RabbitMQ queue stories_path_change,
+	consumed by messenger:consume async. Message: { "oldpath": "...", "newpath": "..." }.
+	For every item with item_link = oldpath the consumer sets newpath, writes a history row and
+	refreshes the redis lists if the item is active.
+
+
+NOT IMPLEMENTED (option kept from the first design)
+
+	Another option is to expose some endpoints to the public (list by city, story by ad, like).
+	Instead of the ad_id a hash would be needed, and the public endpoints would be grouped under
+	/public/... (ex. /public/list/{city}). Today the service stays private and is called only by
+	the main system's backend.

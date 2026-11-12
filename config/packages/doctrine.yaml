@@ -7,7 +7,7 @@ doctrine:
         #server_version: '16'
 
         profiling_collect_backtrace: '%kernel.debug%'
-        schema_filter: ~^(stories|story_)~
+        schema_filter: ~^(stories|story_|doctrine_migration_versions)~
         use_savepoints: true
     orm:
         auto_generate_proxy_classes: true

@@ -19,8 +19,19 @@ final class ViewController extends AbstractController
     #[Route('/view', name: 'app_view', methods:['POST'])]
     public function index(Request $request, EntityManagerInterface $entity, ErrorManager $errorManager, RedisService $redis): JsonResponse
     {
-         $data = json_decode($request->getContent(), true);
-       
+        $data = json_decode($request->getContent(), true);
+        if(empty($data) || !is_array($data)){
+            return $errorManager->restError(451);
+        }
+
+        if(empty($data['code'])){
+            return $errorManager->restError(470);
+        }
+
+        if(empty($data['ip'])){
+            return $errorManager->restError(468);
+        }
+
         $item = $entity->getRepository(StoryItems::class)->findOneBy(['item_code'=> $data['code']]);
         if(!$item){
             return $errorManager->restError(470);

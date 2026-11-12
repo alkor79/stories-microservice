@@ -182,6 +182,6 @@ final class CreateController extends AbstractController
             
         ];
 
-        return $errorManager->ok(message: "Story Created", data: $processedData);
+        return $errorManager->ok(message: "Story Created", data: $processedData, status: 201);
     }
 }

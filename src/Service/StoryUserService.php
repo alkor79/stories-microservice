@@ -14,7 +14,6 @@ class StoryUserService{
     }
 
     public function updatePath($old,$new):bool {
-        error_log('StoryUserService::changePath executed');    
         $this->log->info('Changing path', ['old' => $old, 'new' => $new]);
             
         $items = [];

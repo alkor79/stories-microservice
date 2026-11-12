@@ -18,7 +18,18 @@ use Psr\Log\LoggerInterface;
 
 final class ManagementController extends AbstractController
 {
-    #[Route('/management/', name: 'app_management')]
+    /**
+     * Request data for read endpoints: query string first-class, JSON body still accepted
+     * so existing POST clients keep working during the migration to GET.
+     */
+    private function payload(Request $request): array
+    {
+        $body = json_decode($request->getContent(), true);
+
+        return array_merge($request->query->all(), is_array($body) ? $body : []);
+    }
+
+    #[Route('/management/', name: 'app_management', methods:['GET'])]
     public function index(): JsonResponse
     {
         return $this->json([
@@ -61,10 +72,10 @@ final class ManagementController extends AbstractController
         ]);
     }
 
-    #[Route('/management/pending',name:'pending_stories',methods:['POST'])]
+    #[Route('/management/pending',name:'pending_stories',methods:['GET', 'POST'])]
     public function pending(Request $request, EntityManagerInterface $entity, ErrorManager $err, LoggerInterface $logger):JsonResponse
     {
-        $data = json_decode($request->getContent(),true);
+        $data = $this->payload($request);
 
         if(empty($data)){
             return $err->restError(451);
@@ -88,10 +99,10 @@ final class ManagementController extends AbstractController
         return $err->ok(data: $dumpData);
     }
 
-    #[Route('/management/active',name:'active_stories',methods:['POST'])]
+    #[Route('/management/active',name:'active_stories',methods:['GET', 'POST'])]
     public function managementActive(Request $request, EntityManagerInterface $entity, ErrorManager $err):JsonResponse
     {
-        $data = json_decode($request->getContent(),true);
+        $data = $this->payload($request);
         if( empty($data['ip'])){
             return $err->restError(468);
 
@@ -121,10 +132,10 @@ final class ManagementController extends AbstractController
         return $err->ok(data: $dumpData);
     }
 
-    #[Route('/management/{storyid}/getstory',name:'get_Story',methods:['POST'])]
+    #[Route('/management/{storyid}/getstory',name:'get_Story',methods:['GET', 'POST'])]
     public function managementGetStory(Request $request, string $storyid, EntityManagerInterface $entity, ErrorManager $err):JsonResponse
     {
-        $data = json_decode($request->getContent(),true);
+        $data = $this->payload($request);
         if( empty($data['ip'])){
             return $err->restError(468);
 
@@ -161,7 +172,7 @@ final class ManagementController extends AbstractController
 
         $story = $storyRepository->find($storyid);
         if(empty($story)){
-            return $errorManager->restError(459,["id" => $storyid]);
+            return $errorManager->restError(460,["id" => $storyid]);
         }
 
         if(empty($data['created_by_admin'])){
@@ -222,9 +233,9 @@ final class ManagementController extends AbstractController
         }
 
         $story = $storyRepository->find($storyid);
-        
+
         if(empty($story)){
-            return $errorManager->restError(459,["id" => $storyid]);
+            return $errorManager->restError(460,["id" => $storyid]);
         }
         $city = $story->getStoryCity();
         $province = $story->getStoryProvincia();

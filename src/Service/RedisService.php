@@ -8,7 +8,7 @@ use Symfony\Component\Serializer\SerializerInterface;
 use DateTime;
 class RedisService
 {
-    private Redis $redis;
+    private object $redis;
     private $cityPrefix = "cityHash:";
     private $provincePrefix = "provinceHash:";
     private $viewPrefix ="views:";
